@@ -692,6 +692,11 @@ function RemindersPage({ user, onLogout, onNavigate }) {
   async function handleConfirm() {
     if (!confirmTarget) return
     const { type, item } = confirmTarget
+    if (type === 'delete' && item.status === 'selesai') {
+      setConfirmTarget(null)
+      return
+    }
+
     setActionBusy(true)
     try {
       if (type === 'delete') {
@@ -726,6 +731,8 @@ function RemindersPage({ user, onLogout, onNavigate }) {
   }
 
   function openEdit(item) {
+    if (item.status === 'selesai') return
+
     setEditTarget(item)
     setForm(buildEditForm(item))
     setFormError('')
@@ -1011,22 +1018,26 @@ function RemindersPage({ user, onLogout, onNavigate }) {
                             >
                               <CheckIcon /> Selesai
                             </button>
-                            <button
-                              type="button"
-                              className="reminder-icon-button"
-                              aria-label="Hapus pengingat"
-                              onClick={() => setConfirmTarget({ type: 'delete', item })}
-                            >
-                              <img src={TrashTile} alt="" />
-                            </button>
-                            <button
-                              type="button"
-                              className="reminder-icon-button reminder-edit-button"
-                              aria-label="Ubah pengingat"
-                              onClick={() => openEdit(item)}
-                            >
-                              <img src={EditSmallIcon} alt="" />
-                            </button>
+                            {!isDone && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="reminder-icon-button"
+                                  aria-label="Hapus pengingat"
+                                  onClick={() => setConfirmTarget({ type: 'delete', item })}
+                                >
+                                  <img src={TrashTile} alt="" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="reminder-icon-button reminder-edit-button"
+                                  aria-label="Ubah pengingat"
+                                  onClick={() => openEdit(item)}
+                                >
+                                  <img src={EditSmallIcon} alt="" />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
