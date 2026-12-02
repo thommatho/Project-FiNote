@@ -134,6 +134,10 @@ function FieldError({ message }) {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PASSWORD_HAS_UPPERCASE = /\p{Lu}/u
+const PASSWORD_HAS_LOWERCASE = /\p{Ll}/u
+const PASSWORD_HAS_NUMBER = /\p{N}/u
+const PASSWORD_HAS_SYMBOL = /[^\p{L}\p{N}\s]/u
 
 // Pesan error sesuai kondisi pada desain UI/UX
 const MESSAGES = {
@@ -142,7 +146,8 @@ const MESSAGES = {
   emailRequired: 'email wajib diisi',
   emailRegistered: 'akun anda sudah pernah terdaftar',
   usernameTaken: 'username sudah dipakai',
-  password: 'password min. 8 karakter tanpa spasi',
+  password:
+    'Password minimal 8 karakter tanpa spasi, serta harus memuat huruf besar, huruf kecil, angka, dan simbol.',
   passwordMismatch: 'password tidak sesuai',
 }
 
@@ -213,8 +218,15 @@ function RegisterPage({ onRegisterSuccess, onLoginClick }) {
       newErrors.email = MESSAGES.emailInvalid
     }
 
-    // Password minimal 8 karakter dan tidak boleh ada spasi
-    if (password.length < 8 || /\s/.test(password)) {
+    // Password harus memenuhi panjang minimum dan semua jenis karakter wajib.
+    if (
+      password.length < 8 ||
+      /\s/.test(password) ||
+      !PASSWORD_HAS_UPPERCASE.test(password) ||
+      !PASSWORD_HAS_LOWERCASE.test(password) ||
+      !PASSWORD_HAS_NUMBER.test(password) ||
+      !PASSWORD_HAS_SYMBOL.test(password)
+    ) {
       newErrors.password = MESSAGES.password
     }
 
