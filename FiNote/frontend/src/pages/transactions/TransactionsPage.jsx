@@ -63,7 +63,7 @@ const CATEGORY_ASSETS = {
 }
 
 const MAX_NOMINAL_DIGITS = 12
-const NOTE_MAX = 50
+const NOTE_MAX = 50 // batas karakter deskripsi
 const MIN_LOADING_MS = 400 // skeleton tampil minimal, agar tidak berkedip
 const NOTICE_MS = 4000
 
@@ -612,16 +612,6 @@ function TransactionsPage({ user, onLogout, onNavigate }) {
     clearError('nominal')
   }
 
-  function handleCatatanChange(event) {
-    // Deskripsi singkat: satu baris, maksimal MAX_CATATAN karakter
-    // (teks yang ditempel juga otomatis dipotong)
-    const text = event.target.value
-      .replace(/[\r\n]+/g, ' ')
-      .slice(0, MAX_CATATAN)
-
-    setCatatan(text)
-  }
-
   function handleCategorySelect(categoryId) {
     setKategori(String(categoryId))
     clearError('kategori')
@@ -684,7 +674,7 @@ function TransactionsPage({ user, onLogout, onNavigate }) {
     const payload = {
       kategori_id: Number(selectedCategory.id),
       jumlah: amount,
-      catatan: catatan.trim().slice(0, MAX_CATATAN),
+      catatan: catatan.trim(),
     }
 
     // Jika tanggal kosong, backend menetapkan tanggal hari ini
@@ -915,16 +905,6 @@ function TransactionsPage({ user, onLogout, onNavigate }) {
             <section className="transaction-field">
               <div className="transaction-field-heading">
                 <label htmlFor="transaction-note">Deskripsi</label>
-
-                <span
-                  id="transaction-note-counter"
-                  className={`transaction-counter ${
-                    catatan.length >= MAX_CATATAN ? 'is-full' : ''
-                  }`}
-                  aria-live="polite"
-                >
-                  {catatan.length}/{MAX_CATATAN} karakter
-                </span>
               </div>
 
               <div className="transaction-note">
@@ -938,13 +918,15 @@ function TransactionsPage({ user, onLogout, onNavigate }) {
                   value={catatan}
                   onChange={(event) => {
                     setCatatan(event.target.value)
-                    clearError('catatan')}}
+                    clearError('catatan')
+                  }}
                   maxLength={NOTE_MAX}
                   rows={3}
                   aria-invalid={Boolean(fieldErrors.catatan)}
                   aria-describedby="transaction-note-error"
                 />
               </div>
+
               <span
                 className={`transaction-note-counter ${
                   catatan.length >= NOTE_MAX ? 'is-full' : ''
@@ -954,7 +936,10 @@ function TransactionsPage({ user, onLogout, onNavigate }) {
                 {catatan.length}/{NOTE_MAX}
               </span>
 
-              <FieldError id="transaction-note-error" message={fieldErrors.catatan} />
+              <FieldError
+                id="transaction-note-error"
+                message={fieldErrors.catatan}
+              />
             </section>
 
             {/* TOMBOL */}

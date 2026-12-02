@@ -1123,7 +1123,7 @@ function RemindersPage({ user, onLogout, onNavigate }) {
                     name="deskripsi"
                     type="text"
                     maxLength={DESCRIPTION_MAX}
-                    placeholder="Contoh: tagihan listrik bulan ini"
+                    placeholder="Contoh: listrik PLN"
                     value={form.deskripsi}
                     onChange={handleFormChange}
                   />

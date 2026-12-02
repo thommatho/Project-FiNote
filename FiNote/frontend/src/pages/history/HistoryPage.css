@@ -324,7 +324,7 @@
 }
 
 .history-button-outline {
-  border: 2px solid #cfe0ff;
+  border: 2px solid #cfe0ff; /* sama seperti tombol filter di halaman pengingat */
   background: #fff;
   color: var(--h-ink);
 }
