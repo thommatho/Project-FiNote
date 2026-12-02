@@ -52,12 +52,24 @@ const NOTICE_DURATION = 3500
 const SEARCH_DELAY = 350
 // true = pengingat yang sudah terlewat tidak bisa ditandai selesai (tombol abu-abu)
 const BLOCK_OVERDUE_COMPLETE = true
+// true = tanggal pengingat boleh hari ini; false = harus mulai besok
+const ALLOW_TODAY = true
+// Batas panjang deskripsi (karakter)
+const DESCRIPTION_MAX = 50
+// Rentang bulan (filter) dan tanggal (form): +/- sekian tahun dari sekarang
+const MONTH_RANGE_YEARS = 2
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April',
   'Mei', 'Juni', 'Juli', 'Agustus',
   'September', 'Oktober', 'November', 'Desember',
 ]
+
+const MONTH_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+]
+const WEEKDAYS_ID = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
 
 const EMPTY_SUMMARY = { terdekat: 0, total: 0, selesai: 0, terlewat: 0 }
 const EMPTY_FORM = { deskripsi: '', kategori_id: '', jumlah: '', tanggal: '' }
@@ -105,13 +117,33 @@ const CATEGORY_ORDER = ['makanan', 'transportasi', 'belanja', 'tagihan', 'hibura
 
 const keyOf = (name) => String(name || '').trim().toLowerCase()
 
+const pad = (n) => String(n).padStart(2, '0')
+
+// Date -> "YYYY-MM-DD" memakai waktu lokal (bukan UTC)
+function toISODate(date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+// "YYYY-MM-DD" -> Date lokal
+function parseISODate(value) {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
 function getToday() {
-  const now = new Date()
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, '0'),
-    String(now.getDate()).padStart(2, '0'),
-  ].join('-')
+  return toISODate(new Date())
+}
+
+// Tanggal paling awal yang boleh dipilih untuk pengingat
+function getMinDate() {
+  const date = new Date()
+  if (!ALLOW_TODAY) date.setDate(date.getDate() + 1)
+  return toISODate(date)
+}
+
+// Tanggal paling akhir yang boleh dipilih (selaras dengan rentang filter bulan)
+function getMaxDate() {
+  return `${new Date().getFullYear() + MONTH_RANGE_YEARS}-12-31`
 }
 
 function formatDate(value) {
@@ -145,20 +177,6 @@ function buildEditForm(item) {
     kategori_id: item.kategori_id != null ? String(item.kategori_id) : '',
     jumlah: formatNumberInput(String(Math.round(Number(item.jumlah) || 0))),
   }
-}
-
-function buildMonthOptions() {
-  const currentYear = new Date().getFullYear()
-  const options = []
-  for (let year = currentYear - 2; year <= currentYear + 2; year++) {
-    MONTH_NAMES.forEach((name, index) => {
-      options.push({
-        value: `${year}-${String(index + 1).padStart(2, '0')}`,
-        label: `${name} ${year}`,
-      })
-    })
-  }
-  return options
 }
 
 function getCategories(result) {
@@ -197,6 +215,8 @@ const iconProps = {
 
 const SearchIcon = () => <svg {...iconProps}><circle cx="10.8" cy="10.8" r="7" /><path d="m16 16 5 5" /></svg>
 const ChevronDown = () => <svg {...iconProps}><path d="m6 9 6 6 6-6" /></svg>
+const ChevronLeft = () => <svg {...iconProps} strokeWidth="2"><path d="m15 6-6 6 6 6" /></svg>
+const ChevronRight = () => <svg {...iconProps} strokeWidth="2"><path d="m9 6 6 6-6 6" /></svg>
 const CheckIcon = () => <svg {...iconProps} strokeWidth="2.2"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
 const ResetIcon = () => <svg {...iconProps}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
 const CloseIcon = () => <svg {...iconProps} strokeWidth="2.2"><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -279,6 +299,262 @@ function ConfirmModal({ variant, title, message, confirmLabel, busy, onCancel, o
 }
 
 /* =========================================
+   POP-UP: PEMILIH BULAN & KALENDER
+========================================= */
+
+// Menutup pop-up saat klik di luar atau tekan Escape
+function useDismiss(ref, open, onClose) {
+  useEffect(() => {
+    if (!open) return undefined
+
+    function handlePointerDown(event) {
+      if (ref.current && !ref.current.contains(event.target)) onClose()
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        // Jangan ikut menutup modal form di belakangnya
+        event.stopPropagation()
+        onClose()
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open, ref, onClose])
+}
+
+// Filter bulan di toolbar
+function MonthPicker({ value, onChange }) {
+  const nowYear = new Date().getFullYear()
+  const minYear = nowYear - MONTH_RANGE_YEARS
+  const maxYear = nowYear + MONTH_RANGE_YEARS
+  const currentMonth = getToday().slice(0, 7)
+
+  const selectedYear = Number(value.slice(0, 4))
+  const selectedIndex = Number(value.slice(5, 7)) - 1
+
+  const [open, setOpen] = useState(false)
+  const [viewYear, setViewYear] = useState(selectedYear)
+  const ref = useRef(null)
+
+  useDismiss(ref, open, () => setOpen(false))
+
+  function toggle() {
+    if (!open) setViewYear(selectedYear)
+    setOpen((previous) => !previous)
+  }
+
+  function pick(month) {
+    onChange(month)
+    setOpen(false)
+  }
+
+  return (
+    <div className={`reminder-month ${open ? 'is-open' : ''}`} ref={ref}>
+      <img src={CalendarIcon} alt="" />
+
+      <button
+        type="button"
+        className="reminder-month-trigger"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Pilih bulan, saat ini ${MONTH_NAMES[selectedIndex]} ${selectedYear}`}
+        onClick={toggle}
+      >
+        {MONTH_NAMES[selectedIndex]} {selectedYear}
+      </button>
+
+      <span className="reminder-month-arrow"><ChevronDown /></span>
+
+      {open && (
+        <div className="reminder-popover" role="dialog" aria-label="Pilih bulan">
+          <div className="reminder-pop-head">
+            <button
+              type="button"
+              className="reminder-pop-nav"
+              aria-label="Tahun sebelumnya"
+              disabled={viewYear <= minYear}
+              onClick={() => setViewYear((year) => year - 1)}
+            >
+              <ChevronLeft />
+            </button>
+
+            <strong>{viewYear}</strong>
+
+            <button
+              type="button"
+              className="reminder-pop-nav"
+              aria-label="Tahun berikutnya"
+              disabled={viewYear >= maxYear}
+              onClick={() => setViewYear((year) => year + 1)}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+
+          <div className="reminder-month-grid">
+            {MONTH_SHORT.map((name, index) => {
+              const month = `${viewYear}-${pad(index + 1)}`
+              const selected = viewYear === selectedYear && index === selectedIndex
+
+              return (
+                <button
+                  key={month}
+                  type="button"
+                  className={`reminder-month-cell ${selected ? 'selected' : ''} ${
+                    month === currentMonth ? 'current' : ''
+                  }`}
+                  aria-pressed={selected}
+                  aria-label={`${MONTH_NAMES[index]} ${viewYear}`}
+                  onClick={() => pick(month)}
+                >
+                  {name}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="reminder-pop-foot">
+            <button type="button" className="reminder-pop-link" onClick={() => pick(currentMonth)}>
+              Bulan ini
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Tanggal pengingat: hanya hari ini / mendatang (lihat minDate)
+// keepDate: tanggal asli saat edit, tetap boleh dipertahankan walau sudah lewat
+function ReminderDatePicker({ id, value, onChange, hasError, minDate, maxDate, keepDate }) {
+  const today = getToday()
+  const monthIndex = (iso) => {
+    const date = parseISODate(iso)
+    return date.getFullYear() * 12 + date.getMonth()
+  }
+
+  const minIndex = Math.min(monthIndex(minDate), keepDate ? monthIndex(keepDate) : Infinity)
+  const maxIndex = monthIndex(maxDate)
+
+  const [open, setOpen] = useState(false)
+  const [viewIndex, setViewIndex] = useState(monthIndex(minDate))
+  const ref = useRef(null)
+
+  useDismiss(ref, open, () => setOpen(false))
+
+  function toggle() {
+    if (!open) setViewIndex(monthIndex(value || minDate))
+    setOpen((previous) => !previous)
+  }
+
+  function pick(iso) {
+    onChange(iso)
+    setOpen(false)
+  }
+
+  const viewYear = Math.floor(viewIndex / 12)
+  const viewMonth = viewIndex % 12
+
+  // Grid: minggu dimulai Senin
+  const offset = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate()
+  const cells = [
+    ...Array(offset).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+  ]
+
+  return (
+    <div className="reminder-datepicker" ref={ref}>
+      <button
+        id={id}
+        type="button"
+        className={`reminder-input-box reminder-date-trigger ${open ? 'is-open' : ''} ${
+          hasError ? 'is-invalid' : ''
+        }`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <img src={CalendarIcon} alt="" />
+        <span className={value ? '' : 'is-placeholder'}>
+          {value ? formatDate(value) : 'dd/mm/yyyy'}
+        </span>
+      </button>
+
+      {open && (
+        <div className="reminder-popover" role="dialog" aria-label="Pilih tanggal pengingat">
+          <div className="reminder-pop-head">
+            <button
+              type="button"
+              className="reminder-pop-nav"
+              aria-label="Bulan sebelumnya"
+              disabled={viewIndex <= minIndex}
+              onClick={() => setViewIndex((index) => index - 1)}
+            >
+              <ChevronLeft />
+            </button>
+
+            <strong>{MONTH_NAMES[viewMonth]} {viewYear}</strong>
+
+            <button
+              type="button"
+              className="reminder-pop-nav"
+              aria-label="Bulan berikutnya"
+              disabled={viewIndex >= maxIndex}
+              onClick={() => setViewIndex((index) => index + 1)}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+
+          <div className="reminder-cal-grid reminder-cal-weekdays">
+            {WEEKDAYS_ID.map((name) => <span key={name}>{name}</span>)}
+          </div>
+
+          <div className="reminder-cal-grid">
+            {cells.map((day, index) => {
+              if (!day) return <span key={`empty-${index}`} />
+
+              const iso = `${viewYear}-${pad(viewMonth + 1)}-${pad(day)}`
+              const disabled = (iso < minDate && iso !== keepDate) || iso > maxDate
+              const selected = iso === value
+
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  className={`reminder-cal-day ${selected ? 'selected' : ''} ${
+                    iso === today ? 'today' : ''
+                  }`}
+                  disabled={disabled}
+                  aria-pressed={selected}
+                  aria-label={formatDate(iso)}
+                  onClick={() => pick(iso)}
+                >
+                  {day}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="reminder-pop-foot">
+            <button type="button" className="reminder-pop-link" onClick={() => pick(minDate)}>
+              {ALLOW_TODAY ? 'Hari ini' : 'Besok'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* =========================================
    HALAMAN PENGINGAT
 ========================================= */
 
@@ -305,11 +581,13 @@ function RemindersPage({ user, onLogout, onNavigate }) {
   const [editTarget, setEditTarget] = useState(null) // null = form buat baru
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
-  const datePickerRef = useRef(null)
   const [saving, setSaving] = useState(false)
 
-  const monthOptions = useMemo(() => buildMonthOptions(), [])
   const activeMonth = selectedMonth || getToday().slice(0, 7)
+  const minDate = getMinDate()
+  const maxDate = getMaxDate()
+  // Saat edit, tanggal asli boleh dipertahankan walau sudah lewat
+  const keepDate = editTarget ? String(editTarget.tanggal || '').slice(0, 10) : ''
 
   function showNotice(message, type = 'danger') {
     window.clearTimeout(noticeTimer.current)
@@ -475,13 +753,6 @@ function RemindersPage({ user, onLogout, onNavigate }) {
     return () => window.removeEventListener('keydown', handleKey)
   }, [showForm, saving])
 
-  function openDatePicker() {
-    const picker = datePickerRef.current
-    if (!picker) return
-    if (typeof picker.showPicker === 'function') picker.showPicker()
-    else picker.click()
-  }
-
   function setField(name, value) {
     setForm((previous) => ({ ...previous, [name]: value }))
     setFieldErrors((previous) => ({ ...previous, [name]: false }))
@@ -515,6 +786,23 @@ function RemindersPage({ user, onLogout, onNavigate }) {
       return
     }
 
+    // Tanggal harus hari ini / mendatang (tanggal asli saat edit boleh dipertahankan)
+    if (form.tanggal !== keepDate && form.tanggal < minDate) {
+      setFieldErrors({ tanggal: true })
+      setFormError(
+        ALLOW_TODAY
+          ? 'Tanggal pengingat tidak boleh sebelum hari ini'
+          : 'Tanggal pengingat harus setelah hari ini',
+      )
+      return
+    }
+
+    if (form.tanggal > maxDate) {
+      setFieldErrors({ tanggal: true })
+      setFormError('Tanggal pengingat terlalu jauh dari hari ini')
+      return
+    }
+
     // Validasi sebelum diubah ke angka murni, agar "gocap" tidak diam-diam jadi 0.
     if (!/^[\d.]+$/.test(String(form.jumlah).trim())) {
       setFieldErrors({ jumlah: true })
@@ -529,9 +817,9 @@ function RemindersPage({ user, onLogout, onNavigate }) {
       return
     }
 
-    if (form.deskripsi.trim().length > 200) {
+    if (form.deskripsi.trim().length > DESCRIPTION_MAX) {
       setFieldErrors({ deskripsi: true })
-      setFormError('Deskripsi maksimal 200 karakter')
+      setFormError(`Deskripsi maksimal ${DESCRIPTION_MAX} karakter`)
       return
     }
 
@@ -662,20 +950,7 @@ function RemindersPage({ user, onLogout, onNavigate }) {
                 />
               </label>
 
-              <label className="reminder-month">
-                <img src={CalendarIcon} alt="" />
-                <select
-                  aria-label="Pilih bulan"
-                  value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(e.target.value)}
-                >
-                  <option value="">Pilih bulan...</option>
-                  {monthOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-                <span className="reminder-month-arrow"><ChevronDown /></span>
-              </label>
+              <MonthPicker value={activeMonth} onChange={setSelectedMonth} />
             </div>
 
             <div className="reminder-filters" role="group" aria-label="Filter pengingat">
@@ -719,7 +994,11 @@ function RemindersPage({ user, onLogout, onNavigate }) {
                     return (
                       <tr key={item.pengingat_id}>
                         <td className="col-date">{formatDate(item.tanggal)}</td>
-                        <td className="col-desc reminder-description">{item.deskripsi}</td>
+                        <td className="col-desc">
+                          <div className="reminder-description" title={item.deskripsi}>
+                            {item.deskripsi}
+                          </div>
+                        </td>
                         <td className="col-cat"><CategoryBadge name={item.nama_kategori} /></td>
                         <td className="col-amount">{formatNominal(item.jumlah)}</td>
                         <td className="col-action">
@@ -817,33 +1096,18 @@ function RemindersPage({ user, onLogout, onNavigate }) {
               {/* Tanggal */}
               <div className="reminder-field">
                 <div className="reminder-field-label">
-                  <label htmlFor="reminder-date-display">Tanggal Pengingat</label>
+                  <label htmlFor="reminder-date">Tanggal Pengingat</label>
                   <span>*Wajib diisi</span>
                 </div>
-                <div
-                  className={`reminder-input-box ${fieldErrors.tanggal ? 'is-invalid' : ''}`}
-                  onClick={openDatePicker}
-                >
-                  <img src={CalendarIcon} alt="" />
-                  <input
-                    id="reminder-date-display"
-                    type="text"
-                    className="reminder-date-display"
-                    value={form.tanggal ? formatDate(form.tanggal) : ''}
-                    placeholder="dd/mm/yyyy"
-                    readOnly
-                  />
-                  <input
-                    ref={datePickerRef}
-                    name="tanggal"
-                    type="date"
-                    className="reminder-native-date"
-                    value={form.tanggal}
-                    onChange={handleFormChange}
-                    tabIndex={-1}
-                    aria-hidden="true"
-                  />
-                </div>
+                <ReminderDatePicker
+                  id="reminder-date"
+                  value={form.tanggal}
+                  onChange={(iso) => setField('tanggal', iso)}
+                  hasError={Boolean(fieldErrors.tanggal)}
+                  minDate={minDate}
+                  maxDate={maxDate}
+                  keepDate={keepDate}
+                />
               </div>
 
               {/* Deskripsi */}
@@ -858,12 +1122,20 @@ function RemindersPage({ user, onLogout, onNavigate }) {
                     id="reminder-desc"
                     name="deskripsi"
                     type="text"
-                    maxLength={200}
+                    maxLength={DESCRIPTION_MAX}
                     placeholder="Contoh: tagihan listrik bulan ini"
                     value={form.deskripsi}
                     onChange={handleFormChange}
                   />
                 </div>
+                <span
+                  className={`reminder-counter ${
+                    form.deskripsi.length >= DESCRIPTION_MAX ? 'is-full' : ''
+                  }`}
+                  aria-live="polite"
+                >
+                  {form.deskripsi.length}/{DESCRIPTION_MAX}
+                </span>
               </div>
 
               {/* Kategori */}

@@ -313,7 +313,12 @@
   pointer-events: none;
 }
 
-.reminder-month select {
+.reminder-month.is-open {
+  border-color: var(--r-blue);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.reminder-month-trigger {
   width: 100%;
   height: 100%;
   padding: 0 44px 0 50px;
@@ -322,9 +327,14 @@
   border-radius: 12px;
   background: transparent;
   font-size: 16px;
+  text-align: left;
   color: var(--r-ink);
-  appearance: none;
   cursor: pointer;
+}
+
+.reminder-month-trigger:focus-visible {
+  outline: 2px solid var(--r-blue);
+  outline-offset: -2px;
 }
 
 .reminder-month-arrow {
@@ -335,7 +345,10 @@
   height: 22px;
   pointer-events: none;
   color: var(--r-ink);
+  transition: transform 0.15s ease;
 }
+
+.reminder-month.is-open .reminder-month-arrow { transform: rotate(180deg); }
 
 .reminder-month-arrow svg { width: 100%; height: 100%; }
 
@@ -438,10 +451,15 @@
 .reminder-table .col-action { width: 240px; }
 .reminder-table th.col-action { text-align: center; }
 
+/* Maksimal 2 baris; selebihnya dipotong (teks lengkap muncul di tooltip) */
 .reminder-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .reminder-badge-image {
@@ -762,17 +780,167 @@
 .reminder-input-box input::placeholder,
 .reminder-nominal-box input::placeholder { color: #a3aec6; }
 
-.reminder-date-display { cursor: pointer; }
+/* Tombol tanggal (form) */
+.reminder-datepicker { position: relative; }
 
-/* input tanggal asli: tersembunyi, hanya dipakai untuk membuka kalender */
-.reminder-native-date {
-  position: absolute !important;
+.reminder-date-trigger {
+  width: 100%;
+  font-size: 16px;
+  text-align: left;
+  color: var(--r-ink);
+  cursor: pointer;
+}
+
+.reminder-date-trigger span { flex: 1; min-width: 0; }
+.reminder-date-trigger .is-placeholder { color: #a3aec6; }
+
+.reminder-date-trigger.is-open {
+  border-color: var(--r-blue);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.reminder-date-trigger:focus-visible {
+  outline: 2px solid var(--r-blue);
+  outline-offset: 2px;
+}
+
+/* Penghitung karakter deskripsi */
+.reminder-counter {
+  align-self: flex-end;
+  margin-top: -4px;
+  font-size: 13px;
+  color: var(--r-muted);
+}
+
+.reminder-counter.is-full { color: var(--r-red); font-weight: 600; }
+
+/* ---------- Pop-up bulan & kalender ---------- */
+
+.reminder-popover {
+  position: absolute;
+  top: calc(100% + 8px);
   left: 0;
-  bottom: 0;
-  width: 100% !important;
-  height: 1px !important;
-  opacity: 0;
-  pointer-events: none;
+  z-index: 20;
+  width: 330px;
+  max-width: calc(100vw - 48px);
+  padding: 18px;
+  border: 1.5px solid var(--r-line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(15, 29, 64, 0.18);
+  text-align: left;
+}
+
+.reminder-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.reminder-pop-head strong { font-size: 17px; font-weight: 700; color: var(--r-ink); }
+
+.reminder-pop-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1.5px solid var(--r-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--r-ink);
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.reminder-pop-nav svg { width: 18px; height: 18px; }
+.reminder-pop-nav:hover:not(:disabled) { background: var(--r-soft); }
+.reminder-pop-nav:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.reminder-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.reminder-cal-weekdays { margin-bottom: 6px; }
+
+.reminder-cal-weekdays span {
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--r-muted);
+}
+
+.reminder-cal-day {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--r-ink);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.reminder-cal-day:hover:not(:disabled):not(.selected) { background: var(--r-soft); }
+.reminder-cal-day.today { border-color: var(--r-blue); color: var(--r-blue); }
+.reminder-cal-day.selected { border-color: var(--r-blue); background: var(--r-blue); color: #fff; }
+
+/* Tanggal yang sudah lewat tidak bisa dipilih */
+.reminder-cal-day:disabled { opacity: 0.4; color: var(--r-faint); cursor: not-allowed; }
+
+.reminder-month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.reminder-month-cell {
+  height: 46px;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--r-ink);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.reminder-month-cell:hover:not(.selected) { background: var(--r-soft); }
+.reminder-month-cell.current { border-color: var(--r-blue); color: var(--r-blue); }
+.reminder-month-cell.selected { border-color: var(--r-blue); background: var(--r-blue); color: #fff; }
+
+.reminder-cal-day:focus-visible,
+.reminder-month-cell:focus-visible,
+.reminder-pop-nav:focus-visible,
+.reminder-pop-link:focus-visible {
+  outline: 2px solid var(--r-blue);
+  outline-offset: 2px;
+}
+
+.reminder-pop-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #dbe5fb;
+}
+
+.reminder-pop-link {
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--r-blue);
+  cursor: pointer;
 }
 
 .is-invalid { border-color: var(--r-red) !important; }

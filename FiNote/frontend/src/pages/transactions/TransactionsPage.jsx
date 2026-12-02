@@ -63,6 +63,7 @@ const CATEGORY_ASSETS = {
 }
 
 const MAX_NOMINAL_DIGITS = 12
+const NOTE_MAX = 50
 const MIN_LOADING_MS = 400 // skeleton tampil minimal, agar tidak berkedip
 const NOTICE_MS = 4000
 
@@ -130,6 +131,29 @@ function formatThousands(digits) {
   )
 }
 
+const MONTHS_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+]
+const WEEKDAYS_ID = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+
+const pad = (n) => String(n).padStart(2, '0')
+
+// Date -> "YYYY-MM-DD" memakai waktu lokal (bukan UTC)
+function toISODate(date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+// "YYYY-MM-DD" -> Date lokal
+function parseISODate(value) {
+  const [y, m, d] = value.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+function getTodayISO() {
+  return toISODate(new Date())
+}
+
 /* =========================================
    IKON (SVG)
 ========================================= */
@@ -157,6 +181,14 @@ function ChevronRightIcon() {
   return (
     <svg {...iconProps} strokeWidth={2}>
       <path d="m9 6 6 6-6 6" />
+    </svg>
+  )
+}
+
+function ChevronLeftIcon() {
+  return (
+    <svg {...iconProps} strokeWidth={2}>
+      <path d="m15 6-6 6 6 6" />
     </svg>
   )
 }
@@ -244,34 +276,192 @@ function FieldError({ id, message }) {
   )
 }
 
-// Kolom tanggal: teks selalu dd/mm/yyyy, input tanggal asli transparan di atasnya
-function DateControl({ id, value, onChange }) {
-  function openPicker(event) {
-    try {
-      event.currentTarget.showPicker?.()
-    } catch {
-      // browser lama: kalender dibuka lewat klik bawaan
+// Kolom tanggal dengan kalender pop-up (maksimal sampai hari ini)
+function DateControl({ id, value, onChange, hasError, errorId }) {
+  const today = getTodayISO()
+  const todayDate = parseISODate(today)
+
+  const [open, setOpen] = useState(false)
+  const [viewYear, setViewYear] = useState(todayDate.getFullYear())
+  const [viewMonth, setViewMonth] = useState(todayDate.getMonth())
+  const wrapperRef = useRef(null)
+
+  // Tutup saat klik di luar atau tekan Escape
+  useEffect(() => {
+    if (!open) return undefined
+
+    function handlePointerDown(event) {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target)) {
+        setOpen(false)
+      }
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setOpen(false)
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  function toggle() {
+    if (!open) {
+      // Saat dibuka, tampilkan bulan dari tanggal terpilih (atau bulan ini)
+      const base = parseISODate(value || today)
+      setViewYear(base.getFullYear())
+      setViewMonth(base.getMonth())
+    }
+    setOpen((previous) => !previous)
+  }
+
+  const isCurrentMonth =
+    viewYear === todayDate.getFullYear() && viewMonth === todayDate.getMonth()
+
+  function goPrev() {
+    if (viewMonth === 0) {
+      setViewMonth(11)
+      setViewYear((year) => year - 1)
+    } else {
+      setViewMonth((month) => month - 1)
     }
   }
 
+  function goNext() {
+    if (isCurrentMonth) return // tidak boleh melewati bulan ini
+
+    if (viewMonth === 11) {
+      setViewMonth(0)
+      setViewYear((year) => year + 1)
+    } else {
+      setViewMonth((month) => month + 1)
+    }
+  }
+
+  function pick(iso) {
+    onChange(iso)
+    setOpen(false)
+  }
+
+  // Grid: minggu dimulai Senin
+  const offset = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate()
+  const cells = [
+    ...Array(offset).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+  ]
+
   return (
-    <div className="transaction-date">
-      <span className="transaction-input-icon">
-        <CalendarIcon />
-      </span>
-
-      <span className={`transaction-date-text ${value ? '' : 'is-placeholder'}`}>
-        {value ? formatTanggal(value) : 'dd/mm/yyyy'}
-      </span>
-
-      <input
+    <div className="transaction-datepicker" ref={wrapperRef}>
+      <button
         id={id}
-        type="date"
-        className="transaction-date-native"
-        value={value}
-        onChange={onChange}
-        onClick={openPicker}
-      />
+        type="button"
+        className={`transaction-date ${open ? 'is-open' : ''} ${
+          hasError ? 'has-error' : ''
+        }`}
+        onClick={toggle}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-invalid={hasError}
+        aria-describedby={hasError ? errorId : undefined}
+      >
+        <span className="transaction-input-icon">
+          <CalendarIcon />
+        </span>
+
+        <span
+          className={`transaction-date-text ${value ? '' : 'is-placeholder'}`}
+        >
+          {value ? formatTanggal(value) : 'dd/mm/yyyy'}
+        </span>
+      </button>
+
+      {open && (
+        <div
+          className="transaction-calendar"
+          role="dialog"
+          aria-label="Pilih tanggal transaksi"
+        >
+          <div className="transaction-calendar-head">
+            <button
+              type="button"
+              className="transaction-calendar-nav"
+              onClick={goPrev}
+              aria-label="Bulan sebelumnya"
+            >
+              <ChevronLeftIcon />
+            </button>
+
+            <strong>
+              {MONTHS_ID[viewMonth]} {viewYear}
+            </strong>
+
+            <button
+              type="button"
+              className="transaction-calendar-nav"
+              onClick={goNext}
+              disabled={isCurrentMonth}
+              aria-label="Bulan berikutnya"
+            >
+              <ChevronRightIcon />
+            </button>
+          </div>
+
+          <div className="transaction-calendar-grid transaction-calendar-weekdays">
+            {WEEKDAYS_ID.map((name) => (
+              <span key={name}>{name}</span>
+            ))}
+          </div>
+
+          <div className="transaction-calendar-grid">
+            {cells.map((day, index) => {
+              if (!day) return <span key={`empty-${index}`} />
+
+              const iso = `${viewYear}-${pad(viewMonth + 1)}-${pad(day)}`
+              const disabled = iso > today // tanggal setelah hari ini
+              const selected = iso === value
+              const isToday = iso === today
+
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  className={`transaction-calendar-day ${
+                    selected ? 'selected' : ''
+                  } ${isToday ? 'today' : ''}`}
+                  disabled={disabled}
+                  aria-pressed={selected}
+                  aria-label={formatTanggal(iso)}
+                  onClick={() => pick(iso)}
+                >
+                  {day}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="transaction-calendar-foot">
+            <button
+              type="button"
+              className="transaction-calendar-link"
+              onClick={() => pick('')}
+            >
+              Hapus
+            </button>
+            <button
+              type="button"
+              className="transaction-calendar-link"
+              onClick={() => pick(today)}
+            >
+              Hari ini
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -456,6 +646,15 @@ function TransactionsPage({ user, onLogout, onNavigate }) {
 
     if (!kategori) {
       errors.kategori = 'Pilih salah satu kategori transaksi'
+    }
+
+    if (catatan.trim().length > NOTE_MAX) {
+      errors.catatan = `Deskripsi maksimal ${NOTE_MAX} karakter`
+    }
+
+    // Pengaman: tanggal tidak boleh melewati hari ini
+    if (tanggal && tanggal > getTodayISO()) {
+      errors.tanggal = 'Tanggal tidak boleh melebihi hari ini'
     }
 
     if (Object.keys(errors).length > 0) {
@@ -682,12 +881,23 @@ function TransactionsPage({ user, onLogout, onNavigate }) {
             <section className="transaction-field">
               <div className="transaction-field-heading">
                 <label htmlFor="transaction-date">Tanggal Transaksi</label>
+                <span className="transaction-hint">Maksimal hari ini</span>
               </div>
 
               <DateControl
                 id="transaction-date"
                 value={tanggal}
-                onChange={(event) => setTanggal(event.target.value)}
+                onChange={(iso) => {
+                  setTanggal(iso)
+                  clearError('tanggal')
+                }}
+                hasError={Boolean(fieldErrors.tanggal)}
+                errorId="transaction-date-error"
+              />
+
+              <FieldError
+                id="transaction-date-error"
+                message={fieldErrors.tanggal}
               />
             </section>
 
@@ -706,10 +916,25 @@ function TransactionsPage({ user, onLogout, onNavigate }) {
                   id="transaction-note"
                   placeholder="Contoh: makan siang di warung"
                   value={catatan}
-                  onChange={(event) => setCatatan(event.target.value)}
+                  onChange={(event) => {
+                    setCatatan(event.target.value)
+                    clearError('catatan')}}
+                  maxLength={NOTE_MAX}
                   rows={3}
+                  aria-invalid={Boolean(fieldErrors.catatan)}
+                  aria-describedby="transaction-note-error"
                 />
               </div>
+              <span
+                className={`transaction-note-counter ${
+                  catatan.length >= NOTE_MAX ? 'is-full' : ''
+                }`}
+                aria-live="polite"
+              >
+                {catatan.length}/{NOTE_MAX}
+              </span>
+
+              <FieldError id="transaction-note-error" message={fieldErrors.catatan} />
             </section>
 
             {/* TOMBOL */}

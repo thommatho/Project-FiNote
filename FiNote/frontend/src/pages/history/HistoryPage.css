@@ -306,7 +306,7 @@
   font-weight: 600;
   line-height: 23px;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .history-button img {
@@ -324,13 +324,14 @@
 }
 
 .history-button-outline {
-  border-color: var(--h-ink);
+  border: 2px solid #cfe0ff;
   background: #fff;
   color: var(--h-ink);
 }
 
 .history-button-outline:hover:not(:disabled) {
-  background: var(--h-soft);
+  border-color: #3b82f6;
+  background: #edf3ff;
 }
 
 .history-button:disabled {
@@ -530,7 +531,7 @@ li:last-child > .history-category-option {
   min-width: 0;
   min-height: 136px;
   padding: 20px 24px;
-  border: 1.5px solid #3a3f4d;
+  border: none;
   border-radius: 20px;
   background: #fff;
 }
