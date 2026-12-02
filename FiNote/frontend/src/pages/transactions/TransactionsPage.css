@@ -232,6 +232,17 @@
   font-size: 14px;
 }
 
+.transaction-counter {
+  color: var(--tx-muted);
+  font-size: 14px;
+}
+
+/* Batas karakter tercapai */
+.transaction-counter.is-full {
+  color: #b3262b;
+  font-weight: 600;
+}
+
 .transaction-field-error {
   display: flex;
   align-items: center;
